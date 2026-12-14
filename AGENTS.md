@@ -29,13 +29,18 @@ Then install only what's missing (ask first):
 
 | Need | macOS (Homebrew) | Ubuntu/Debian |
 |---|---|---|
-| Node 22.18+ | `brew install node` | NodeSource or `nvm install 22` |
-| JDK 17+ | `brew install openjdk@17` (+ set `JAVA_HOME`) | `sudo apt install openjdk-17-jdk` |
-| Android SDK | `brew install --cask android-commandlinetools` | cmdline-tools zip from developer.android.com |
+| Node 22.18+ | `brew install node` | distro packages are often too old (Debian 13 = Node 20) → official tarball from nodejs.org/dist/latest-v22.x (check SHASUMS256) unpacked to `~/.local/node`, or `nvm install 22` |
+| JDK 17+ (21 is fine) | `brew install openjdk@17` (+ set `JAVA_HOME`) | `sudo apt install openjdk-17-jdk-headless` (or `openjdk-21-jdk-headless`) |
+| Android SDK | `brew install --cask android-commandlinetools` | "Command line tools only" zip from developer.android.com/studio → unzip so the files end up in `$ANDROID_HOME/cmdline-tools/latest/` (`bin/sdkmanager` must exist there) |
 | SDK packages | `sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"` + `yes \| sdkmanager --licenses` | same |
 
 Set `ANDROID_HOME` to the SDK folder and put `$ANDROID_HOME/platform-tools` on `PATH`.
 Write `android/local.properties` with `sdk.dir=<ANDROID_HOME>`.
+
+⚠️ Agent shells usually do **not** keep environment variables between commands: export
+`PATH`, `JAVA_HOME` and `ANDROID_HOME` at the start of **every** command (and, with the user's OK,
+add them to `~/.profile` for later sessions). Also note where `node` and `claude` live
+(e.g. `~/.local/node/bin/node`, `~/.local/bin/claude`) — you will need absolute paths in step 7.
 
 ## 1. Server dependencies
 
@@ -46,7 +51,8 @@ cd server && npm install && npm run check && cd ..
 ## 2. Public address (tunnel)
 
 The phone connects to the relay over the internet through a tunnel to `127.0.0.1:8798`
-(the relay only listens on localhost). Ask the user which option they want:
+(the relay only listens on localhost). Start the tunnel **now** — it can run before the relay
+exists, and you need its URL in step 3. Ask the user which option they want:
 
 1. **Tailscale Funnel** (recommended, free, stable URL, no domain needed)
    👤 user installs Tailscale and logs in → `tailscale funnel --bg 8798`
@@ -118,14 +124,14 @@ Re-run with `--repair` to update URL/token on an already enrolled phone (e.g. af
 
 ## 7. Connect the agent (MCP)
 
-Claude Code:
+Claude Code (use **absolute** paths — the agent may not have `node` on its PATH):
 ```bash
-claude mcp add --scope user phone -- node <abs>/server/src/mcp.ts
+claude mcp add --scope user phone -- <abs path to node> <abs>/server/src/mcp.ts
 ```
 Codex (`~/.codex/config.toml`):
 ```toml
 [mcp_servers.phone]
-command = "node"
+command = "<abs path to node>"
 args = ["<abs>/server/src/mcp.ts"]
 ```
 The MCP server talks to the local relay (`127.0.0.1:8799`) with the admin token from the config file.
