@@ -34,7 +34,8 @@ function authDevice(tok: string | null): string | null {
   if (reloadDevices(cfg)) hub.revokeStale(cfg.devices);
   return tok ? deviceForToken(cfg.devices, tok) : null;
 }
-setInterval(() => { if (reloadDevices(cfg)) hub.revokeStale(cfg.devices); }, 30_000).unref();
+// 30초마다: 설정 다시 읽기 + (서버 안 등록처럼 다른 경로로 바뀐 경우까지) 지금 연결들을 현재 토큰과 대조
+setInterval(() => { reloadDevices(cfg); hub.revokeStale(cfg.devices); }, 30_000).unref();
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
 // 앱 자체 업데이트 파일 — 등록된 폰 토큰이 있어야 받는다. 이름은 내용 해시(sha256)라 바꿔치기 불가(폰도 받은 뒤 해시·서명 확인)

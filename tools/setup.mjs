@@ -30,7 +30,9 @@ if (pub !== undefined) {
 const nurl = arg("--notify-url");
 if (nurl !== undefined) {
   if (!/^https:\/\//.test(nurl)) { console.error("--notify-url 은 https:// 로 시작해야 해요"); process.exit(2); }
-  const ntok = process.env.PHONE_AGENT_NOTIFY_TOKEN;
+  if (process.argv.includes("--notify-token")) { console.error("--notify-token 은 없어졌어요 — PHONE_AGENT_NOTIFY_TOKEN 환경변수로 넘기세요(명령줄은 ps 에 보임)"); process.exit(2); }
+  // 토큰을 새로 안 주면, 같은 주소의 기존 토큰은 그대로 둔다
+  const ntok = process.env.PHONE_AGENT_NOTIFY_TOKEN ?? (cfg.notify?.url === nurl ? cfg.notify?.token : undefined);
   cfg.notify = { url: nurl, ...(ntok ? { token: ntok } : {}) };
 }
 writeFileSync(CONFIG, JSON.stringify(cfg, null, 1), { mode: 0o600 });
@@ -54,11 +56,14 @@ if (!process.argv.includes("--no-key")) {
     const pw = rnd(24);
     // 비밀번호는 명령줄(ps 에 보임) 대신 600 임시 파일로 넘긴다
     const pwFile = join(KEYS, `.pw.${process.pid}`);
-    writeFileSync(pwFile, pw, { mode: 0o600 });
+    const cleanup = () => rmSync(pwFile, { force: true });
+    process.once("SIGINT", () => { cleanup(); process.exit(130); });
+    process.once("SIGTERM", () => { cleanup(); process.exit(143); });
     try {
+      writeFileSync(pwFile, pw, { mode: 0o600 });
       execFileSync(keytool, ["-genkeypair", "-keystore", store, "-storetype", "PKCS12", "-alias", "phoneagent", "-keyalg", "RSA", "-keysize", "3072",
         "-validity", "10000", "-storepass:file", pwFile, "-keypass:file", pwFile, "-dname", "CN=phone-agent"], { stdio: "ignore" });
-    } finally { rmSync(pwFile, { force: true }); }
+    } finally { cleanup(); }
     chmodSync(store, 0o600);
     writeFileSync(props, `storeFile=${store}\nstorePassword=${pw}\nkeyAlias=phoneagent\nkeyPassword=${pw}\n`, { mode: 0o600 });
     console.log(`✅ 서명 키 만듦: ${store}`);

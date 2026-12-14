@@ -115,8 +115,17 @@ export function reloadDevices(live: Config): boolean {
   let st;
   try { st = statSync(CONFIG_PATH); } catch { return false; }
   if (st.mtimeMs === loadedMtime || (st.mode & 0o077) !== 0) return false;
-  let next: Config;
-  try { next = validate(JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Partial<Config>); } catch { return false; }
+  let raw: any, next: Config;
+  try { raw = JSON.parse(readFileSync(CONFIG_PATH, "utf8")); } catch { return false; }
+  try { next = validate(raw as Partial<Config>); }
+  catch (e) {
+    // 잘못된 설정이어도 '지운·바꾼 토큰'은 바로 막는다(새 폰 추가는 고칠 때까지 보류)
+    console.error(`설정 오류 — 새 내용은 적용 안 함: ${(e as Error).message}`);
+    const rd = raw && typeof raw.devices === "object" ? raw.devices : {};
+    let cut = false;
+    for (const k of Object.keys(live.devices)) if (!Object.hasOwn(rd, k) || rd[k] !== live.devices[k]) { delete live.devices[k]; cut = true; }
+    return cut;
+  }
   loadedMtime = st.mtimeMs;
   for (const k of Object.keys(live.devices)) if (!Object.hasOwn(next.devices, k)) delete live.devices[k];
   Object.assign(live.devices, next.devices);

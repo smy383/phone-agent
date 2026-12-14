@@ -4,7 +4,7 @@
 // 먼저: tools/setup.mjs(설정·키) → 앱 빌드(android/gradlew assembleRelease) → 폰에서 'USB 디버깅' 켜기
 // adb 로 깐 앱은 '제한된 설정'에 안 걸려 접근성을 바로 켤 수 있다.
 // 등록한 뒤 USB 를 빼도 된다(폰은 인터넷으로 서버에 붙음). 다음 폰부터는 등록된 폰에 꽂아 'cli.ts enroll' 도 가능.
-import { existsSync, readFileSync, writeFileSync, renameSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, renameSync, statSync, openSync, closeSync, unlinkSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -54,10 +54,10 @@ if (!serial) {
   if (ok.length > 1) die(`폰이 ${ok.length}대 — --serial 로 고르세요: ${ok.map((p) => p[0]).join(", ")}`);
   serial = ok[0][0];
 } else if (!listed.some((p) => p[0] === serial && p[1] === "device")) die(`'${serial}' 폰이 연결돼 있지 않아요(adb devices 로 확인)`);
-const adb = (args, ms = 60_000) => execFileSync(ADB, ["-s", serial, ...args], { encoding: "utf8", timeout: ms }).trim();
+const adb = (args, ms = 60_000) => execFileSync(ADB, ["-s", serial, ...args], { encoding: "utf8", timeout: ms, stdio: ["ignore", "pipe", "pipe"] }).trim();
 const sh = (cmd, ms) => adb(["shell", cmd], ms);
 /** 비밀(토큰)이 든 명령 — 명령줄(ps 에 보임) 대신 adb shell 의 표준 입력으로 보낸다 */
-const shSecret = (cmd, ms = 60_000) => execFileSync(ADB, ["-s", serial, "shell"], { input: `${cmd}\nexit\n`, encoding: "utf8", timeout: ms }).trim();
+const shSecret = (cmd, ms = 60_000) => execFileSync(ADB, ["-s", serial, "shell"], { input: `${cmd}\nexit\n`, encoding: "utf8", timeout: ms, stdio: ["pipe", "pipe", "pipe"] }).trim();
 process.on("uncaughtException", (e) => die(String(e.stderr || e.message).split("\n")[0].replace(/SLMP_[A-Za-z0-9_-]+/g, "***")));
 
 // ── 폰 정보 ──
@@ -83,18 +83,34 @@ if (!/Success/.test(inst)) die(`설치 실패: ${inst.slice(0, 300)}`);
 step("서버 주소·토큰 넣기");
 const token = repair ? cfg.devices[name] : `SLMP_${randomBytes(32).toString("base64url")}`;
 /** 설정 고치기 — 저장 직전에 파일을 다시 읽어(설치하는 동안 바뀌었을 수 있음) 이 폰 항목만 바꾼다 */
+// 여러 등록이 동시에 돌아도 서로 덮어쓰지 않게 잠금 파일(O_EXCL)로 한 번에 하나만 쓴다
+const LOCK = `${CONFIG}.lock`;
+let locked = false;
+process.on("exit", () => { if (locked) { try { unlinkSync(LOCK); } catch { /* 무시 */ } } });
 const update = (change) => {
-  const cur = JSON.parse(readFileSync(CONFIG, "utf8"));
-  change(cur);
-  const tmp = `${CONFIG}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cur, null, 1), { mode: 0o600 });
-  renameSync(tmp, CONFIG);
+  for (let i = 0; !locked; i++) {
+    try { closeSync(openSync(LOCK, "wx", 0o600)); locked = true; }
+    catch (e) { if (e.code !== "EEXIST" || i > 100) die(`설정 잠금을 못 얻음(${LOCK} — 다른 등록이 끝난 뒤 다시, 남아 있으면 지우기)`); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+  }
+  try {
+    const cur = JSON.parse(readFileSync(CONFIG, "utf8"));
+    change(cur);
+    const tmp = `${CONFIG}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(cur, null, 1), { mode: 0o600 });
+    renameSync(tmp, CONFIG);
+  } finally { try { unlinkSync(LOCK); } catch { /* 무시 */ } locked = false; }
 };
+let addedAlias = false;
 update((c) => {
   if (!repair && Object.hasOwn(c.devices ?? {}, name)) die(`'${name}' 이 그사이 다른 등록으로 생겼어요`);
   if (repair && c.devices?.[name] !== token) die(`'${name}' 토큰이 그사이 바뀌었어요 — 다시 실행하세요`);
   c.devices = { ...(c.devices ?? {}), [name]: token };
-  if (alias) c.aliases = { ...(c.aliases ?? {}), [alias]: name };
+  if (alias) {
+    const owner = c.aliases?.[alias];
+    if (owner !== undefined && owner !== name) die(`별명 '${alias}' 은 그사이 다른 폰(${owner})이 가져갔어요`);
+    addedAlias = owner === undefined;
+    c.aliases = { ...(c.aliases ?? {}), [alias]: name };
+  }
 });
 let br = "";
 try {
@@ -106,7 +122,7 @@ try {
   // 폰에 못 넣었으면 이 등록이 넣은 항목만 되돌린다(그사이 다른 변경은 그대로)
   if (!repair) update((c) => {
     if (c.devices?.[name] === token) delete c.devices[name];
-    if (alias && c.aliases?.[alias] === name) delete c.aliases[alias];
+    if (addedAlias && c.aliases?.[alias] === name) delete c.aliases[alias];
   });
   die(String(e.message).split(token).join("***"));
 }

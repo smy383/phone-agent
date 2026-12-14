@@ -25,6 +25,8 @@ interface Conn {
   lastSeen: number;
   /** 접속에 쓴 토큰의 sha256 — 설정에서 토큰이 바뀌거나 지워지면 이 연결을 끊는다 */
   tokHash: string;
+  /** 토큰 회수로 끊는 중 — 닫히기 전에 들어온 메시지도 버린다 */
+  revoked?: boolean;
 }
 
 interface Pending {
@@ -72,9 +74,14 @@ function summarize(cmd: string, args: Record<string, unknown>): Record<string, u
 
 /** 설정에서 지워졌거나 토큰이 바뀐 폰의 연결을 끊는다(토큰 회수가 바로 효력을 갖게) */
 export function revokeStale(devices: Record<string, string>): void {
-  for (const [name, c] of conns) {
-    const tok = devices[name];
-    if (tok !== undefined && createHash("sha256").update(tok).digest("hex") === c.tokHash) continue;
+  for (const [name, c] of [...conns]) {
+    const tok = Object.hasOwn(devices, name) ? devices[name] : undefined;
+    if (typeof tok === "string" && createHash("sha256").update(tok).digest("hex") === c.tokHash) continue;
+    c.revoked = true;
+    conns.delete(name);
+    for (const [id, p] of pending) {
+      if (p.ws === c.ws) { pending.delete(id); clearTimeout(p.timer); p.resolve({ ok: false, error: "폰 토큰이 회수됨", ms: 0 }); }
+    }
     log({ ev: "revoked", device: name });
     try { c.ws.close(4001, "revoked"); } catch { /* 무시 */ }
     c.ws.terminate();
@@ -100,6 +107,7 @@ export function attach(name: string, ws: WebSocket, token: string): void {
   ws.on("error", (e) => { log({ ev: "ws_error", device: name, err: e.message }); ws.terminate(); });
 
   ws.on("message", (data, isBinary) => {
+    if (c.revoked) return;
     c.lastSeen = Date.now();
     if (isBinary) return;
     let msg: any;
