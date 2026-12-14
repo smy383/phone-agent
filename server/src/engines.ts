@@ -1,10 +1,10 @@
-// 작업 두뇌 고르기 — 코덱스(기본) 또는 클로드. 둘 다 '폰 MCP 도구만' 쓰게 띄우고, 출력 줄을 같은 모양의 사건으로 바꾼다
-import { join } from "node:path";
+// 작업 두뇌 고르기 — 클로드(기본) 또는 코덱스. 둘 다 '폰 MCP 도구만' 쓰게 띄우고, 출력 줄을 같은 모양의 사건으로 바꾼다
+import { findBin } from "./bin.ts";
 
 export type Engine = "codex" | "claude";
 
-const CLAUDE = process.env.CLAUDE_BIN || join(process.env.HOME ?? "", ".local/bin/claude");
-const CODEX = process.env.CODEX_BIN || "/opt/homebrew/bin/codex";
+const CLAUDE = findBin("claude");
+const CODEX = findBin("codex");
 const CLAUDE_MODEL = process.env.PHONE_AGENT_MODEL || "sonnet";
 const CODEX_MODEL = process.env.PHONE_AGENT_CODEX_MODEL || "gpt-6.2-sol";
 
@@ -14,7 +14,7 @@ export function defaultEngine(): Engine {
 
 /**
  * 코덱스에 기본으로 딸린 셸·파일·브라우저·하위 에이전트 등을 끈다.
- * (12/9 실측: 이렇게 끄면 '셸·파일 읽기 도구 없음, JS 실행은 파일 접근 불가' — 화면 속 글이 맥 파일을 읽게 유도할 수 없다)
+ * (이렇게 끄면 셸·파일 읽기 도구가 없어져, 화면 속 글이 컴퓨터 파일을 읽게 유도할 수 없다)
  * code_mode_host 는 끄면 MCP 도구까지 못 불러서 남겨 둔다.
  */
 const CODEX_OFF = ["shell_tool", "unified_exec", "unified_exec_tty", "view_image", "browser_use", "browser_use_external",

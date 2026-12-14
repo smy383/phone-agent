@@ -1,14 +1,16 @@
 {
   "name": "phone-agent-server",
   "version": "1.0.0",
-  "description": "폰 조작 AI 중계 서버 + MCP",
+  "description": "Phone agent relay server + MCP — let AI agents control Android phones over the internet",
   "scripts": {
+    "start": "node src/relay.ts",
     "relay": "node src/relay.ts",
     "mcp": "node src/mcp.ts",
+    "cli": "node src/cli.ts",
     "check": "tsc --noEmit"
   },
   "keywords": [],
-  "author": "",
+  "author": "Mogee",
   "license": "MIT",
   "type": "module",
   "dependencies": {
@@ -21,5 +23,8 @@
     "@types/ws": "^8.18.2",
     "typescript": "^7.0.2"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
 }

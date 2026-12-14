@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { HOME_DIR } from "./config.ts";
 import * as hub from "./hub.ts";
 import { launch, parser, defaultEngine, engineTrouble, type Engine } from "./engines.ts";
+import { childPath } from "./bin.ts";
 
 const MAX_MS = 15 * 60_000;
 const MAX_STEPS = 80;        // 도구 호출 상한 — 실패 반복으로 사용량이 폭주하지 않게
@@ -115,8 +116,7 @@ function runEngine(t: Task, engine: Engine, text: string, mcpFile: string, canFa
   try { L = launch(engine, { text, system: SYSTEM, mcpFile, mcpTs: MCP_TS, node: process.execPath, device: t.device, task: t.id }); }
   catch (e) { drop(mcpFile); return finish(t, "error", `AI 준비 실패: ${(e as Error).message}`); }
   // detached = 새 프로세스 그룹 → 취소 때 AI 와 그 MCP 자식까지 통째로 끈다
-  // launchd 의 PATH 엔 node 가 없다 — 코덱스 실행 파일은 '#!/usr/bin/env node' 라 node 경로를 앞에 붙인다(12/9 실측: 코드 127)
-  const env = { ...process.env, PATH: `${dirname(process.execPath)}:/opt/homebrew/bin:${process.env.PATH ?? "/usr/bin:/bin"}` };
+  const env = { ...process.env, PATH: childPath() };
   let p: ChildProcess;
   try { p = spawn(L.cmd, L.args, { cwd: TASK_DIR, stdio: [L.stdin ? "pipe" : "ignore", "pipe", "pipe"], env, detached: true }); }
   catch (e) { drop(mcpFile); return finish(t, "error", `AI 실행 실패(${engine}): ${(e as Error).message}`); }

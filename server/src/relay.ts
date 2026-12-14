@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createReadStream, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { WebSocketServer } from "ws";
-import { loadConfig } from "./config.ts";
+import { loadConfig, reloadDevices } from "./config.ts";
 import { bearer, deviceForToken, safeEqual } from "./auth.ts";
 import * as hub from "./hub.ts";
 import * as tasks from "./tasks.ts";
@@ -78,7 +78,7 @@ phoneHttp.on("upgrade", (req, socket, head) => {
   let path = "";
   try { path = new URL(req.url ?? "/", "http://x").pathname; } catch { /* 잘못된 주소 → 거부 */ }
   const tok = bearer(req.headers.authorization);
-  const name = path === "/ws" && tok && !blocked(ip) ? deviceForToken(cfg.devices, tok) : null;
+  const name = path === "/ws" && tok && !blocked(ip) ? (deviceForToken(cfg.devices, tok) ?? (reloadDevices(cfg) ? deviceForToken(cfg.devices, tok) : null)) : null;
   if (!name) {
     fail(ip);
     hub.log({ ev: "auth_fail", ip });

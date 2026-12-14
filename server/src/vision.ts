@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { HOME_DIR } from "./config.ts";
 import * as hub from "./hub.ts";
+import { findBin, childPath } from "./bin.ts";
 
-const CLAUDE = process.env.CLAUDE_BIN || join(process.env.HOME ?? "", ".local/bin/claude");
+const CLAUDE = findBin("claude");
 const SHOT_DIR = join(HOME_DIR, "tasks", "shots");
 // 서버가 갑자기 꺼져 남은 사진은 다음 시작 때 지운다
 try { rmSync(SHOT_DIR, { recursive: true, force: true }); } catch { /* 무시 */ }
@@ -36,7 +37,7 @@ export function ask(model: string, system: string, prompt: string, files: string
   for (const f of files) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: readFileSync(f).toString("base64") } });
   mkdirSync(SHOT_DIR, { recursive: true, mode: 0o700 });
   return new Promise((res, rej) => {
-    const p = spawn(CLAUDE, args, { cwd: SHOT_DIR, stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const p = spawn(CLAUDE, args, { cwd: SHOT_DIR, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, PATH: childPath() } });
     p.stdin.on("error", () => { /* AI 가 먼저 끝나면 EPIPE — 서버를 죽이지 않게 */ });
     let buf = "", result: string | null = null;
     p.stdout.setEncoding("utf8").on("data", (d: string) => {

@@ -34,8 +34,11 @@ export function canonicalDevice(name: string, c: Pick<Config, "devices" | "alias
   return name;
 }
 
+let loadedMtime = 0;
+
 export function loadConfig(): Config {
   const st = statSync(CONFIG_PATH);
+  loadedMtime = st.mtimeMs;
   if ((st.mode & 0o077) !== 0) {
     throw new Error(`${CONFIG_PATH} 권한이 너무 넓다(chmod 600 필요)`);
   }
@@ -104,8 +107,27 @@ function editConfig(live: Config, change: (raw: Record<string, any>) => void): v
   const tmp = `${CONFIG_PATH}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, JSON.stringify(raw, null, 1), { mode: 0o600 });
   renameSync(tmp, CONFIG_PATH);
+  loadedMtime = statSync(CONFIG_PATH).mtimeMs;
   for (const k of Object.keys(live.devices)) if (!Object.hasOwn(next.devices, k)) delete live.devices[k];
   Object.assign(live.devices, next.devices);
   for (const k of Object.keys(live.aliases)) if (!Object.hasOwn(next.aliases, k)) delete live.aliases[k];
   Object.assign(live.aliases, next.aliases);
+}
+
+/**
+ * 설정 파일이 마지막으로 읽은 뒤 바뀌었으면 폰·별명만 다시 읽어 돌고 있는 설정(live)에 반영한다.
+ * (tools/adb-enroll.mjs 로 USB 등록한 새 폰이 서버 재시작 없이 붙게) — 바뀐 게 없으면 false
+ */
+export function reloadDevices(live: Config): boolean {
+  let st;
+  try { st = statSync(CONFIG_PATH); } catch { return false; }
+  if (st.mtimeMs === loadedMtime || (st.mode & 0o077) !== 0) return false;
+  let next: Config;
+  try { next = validate(JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Partial<Config>); } catch { return false; }
+  loadedMtime = st.mtimeMs;
+  for (const k of Object.keys(live.devices)) if (!Object.hasOwn(next.devices, k)) delete live.devices[k];
+  Object.assign(live.devices, next.devices);
+  for (const k of Object.keys(live.aliases)) if (!Object.hasOwn(next.aliases, k)) delete live.aliases[k];
+  Object.assign(live.aliases, next.aliases);
+  return true;
 }
