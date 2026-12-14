@@ -67,12 +67,12 @@ class Cards(private val svc: AgentService) {
         var view: View? = null
         main.post {
             val c = card()
-            c.addView(text("🤖 AI 가 확인을 요청해요", 13f))
+            c.addView(text(tr("🤖 AI 가 확인을 요청해요", "🤖 The AI asks for your approval"), 13f))
             c.addView(text(question, 17f).apply { setPadding(0, dp(8), 0, dp(14)) })
             val row = LinearLayout(svc).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-            row.addView(button("거절", Color.rgb(90, 90, 95)) { answer = "거절"; latch.countDown() })
+            row.addView(button(tr("거절", "Deny"), Color.rgb(90, 90, 95)) { answer = "거절"; latch.countDown() })
             row.addView(View(svc), LinearLayout.LayoutParams(dp(12), 1))   // 크기를 꼭 정해야 함(안 정하면 빈칸이 화면을 다 차지해 승인 버튼이 밀려남, 12/5)
-            row.addView(button("승인", Color.rgb(40, 120, 230)) { answer = "승인"; latch.countDown() })
+            row.addView(button(tr("승인", "Approve"), Color.rgb(40, 120, 230)) { answer = "승인"; latch.countDown() })
             c.addView(row)
             try { wm.addView(c, params(Gravity.TOP)); view = c } catch (_: Exception) { latch.countDown() }
         }
@@ -80,7 +80,7 @@ class Cards(private val svc: AgentService) {
         pendingAsk = null
         if (cancelledAsk) answer = "거절(작업이 취소됨)"
         main.post { view?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
-        ActionLog.add(svc, "묻기 → $answer")
+        ActionLog.add(svc, tr("묻기 → ", "Asked → ") + answer)
         return answer
     }
 
@@ -118,7 +118,7 @@ class Cards(private val svc: AgentService) {
         val c = card()
         c.addView(text(title, 15f))
         c.addView(text(body.take(600), 14f).apply { setPadding(0, dp(8), 0, dp(6)) })
-        c.addView(text("(누르면 닫힘)", 11f).apply { setTextColor(Color.GRAY) })
+        c.addView(text(tr("(누르면 닫힘)", "(tap to close)"), 11f).apply { setTextColor(Color.GRAY) })
         c.setOnClickListener { try { wm.removeView(c) } catch (_: Exception) { }; resultView = null }
         try { wm.addView(c, params(Gravity.TOP)); resultView = c } catch (_: Exception) { }
         main.postDelayed({ if (resultView === c) { try { wm.removeView(c) } catch (_: Exception) { }; resultView = null } }, 60_000)

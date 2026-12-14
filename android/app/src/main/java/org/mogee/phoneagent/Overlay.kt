@@ -32,7 +32,7 @@ class Overlay(private val svc: AgentService) {
     /** 명령이 올 때마다 호출 — 띠를 보이고 6초 뒤 숨김 */
     fun touch(label: String) = main.post {
         if (view == null) add()
-        (view?.getChildAt(0) as? TextView)?.text = "🤖 AI 조작 중 · $label"
+        (view?.getChildAt(0) as? TextView)?.text = tr("🤖 AI 조작 중", "🤖 AI is operating") + " · $label"
         main.removeCallbacks(hide)
         main.postDelayed(hide, 6000)
     }
@@ -66,14 +66,14 @@ class Overlay(private val svc: AgentService) {
             maxWidth = dp(120); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val stop = TextView(svc).apply {
-            text = "멈춤"; setTextColor(Color.WHITE); textSize = 11f
+            text = tr("멈춤", "Stop"); setTextColor(Color.WHITE); textSize = 11f
             setPadding(dp(10), dp(3), dp(10), dp(3))
             background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.rgb(220, 50, 50)) }
             setOnClickListener {
                 Prefs.setPaused(svc, true)
                 Hw.quiet(svc)
                 svc.cancelTask()
-                ActionLog.add(svc, "사용자 멈춤")
+                ActionLog.add(svc, tr("사용자 멈춤", "Stopped by user"))
                 remove()
             }
         }

@@ -29,7 +29,7 @@ class AgentService : AccessibilityService() {
         commands = Commands(this)
         link = Link(this, ::onCommand, ::hello)
         link.start()
-        ActionLog.add(this, "서비스 켜짐")
+        ActionLog.add(this, tr("서비스 켜짐", "Service on"))
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -94,10 +94,10 @@ class AgentService : AccessibilityService() {
                 // 화면을 읽거나 누르는 명령 전에는 지난 작업의 결과 카드를 치운다(탭이 카드에 걸리거나 스크린샷을 가리지 않게)
                 if (cmd !in setOf("progress", "ask", "size", "apps", "foreground", "web", "web_clear", "hw", "usbadb")) cards.dismissResult()
                 reply.put("ok", true).put("result", commands.run(cmd, args))
-                ActionLog.add(this, "$cmd ${summary(cmd, args)} 성공")
+                ActionLog.add(this, "$cmd ${summary(cmd, args)} " + tr("성공", "ok"))
             } catch (e: Exception) {
                 reply.put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
-                ActionLog.add(this, "$cmd ${summary(cmd, args)} 실패: ${e.message}")
+                ActionLog.add(this, "$cmd ${summary(cmd, args)} " + tr("실패: ", "failed: ") + e.message)
             }
             link.send(gen, reply)
         }
@@ -106,16 +106,16 @@ class AgentService : AccessibilityService() {
     private fun onTaskStatus(m: JSONObject) {
         val state = m.optString("state"); val text = m.optString("text"); val tid = m.optString("taskId")
         // 작업 ID 없는 오류(예: '이미 작업 중')는 진행 중인 작업 상태를 덮지 않는다
-        if (tid.isEmpty()) { cards.showResult("⚠️ 시작 못 함", text); return }
+        if (tid.isEmpty()) { cards.showResult(tr("⚠️ 시작 못 함", "⚠️ Could not start"), text); return }
         TaskState.state = state; TaskState.text = text; TaskState.id = tid
         if (state != "running") cards.cancelAsk()
         when (state) {
             "running" -> { cards.dismissResult(); if (!Prefs.isPaused(this)) overlay.touch(text.take(24)) }
-            "done" -> { overlay.remove(); cards.showResult("✅ AI 작업 완료", text, tid) }
-            "error" -> { overlay.remove(); cards.showResult("⚠️ AI 작업 실패", text, tid) }
-            "cancelled" -> { overlay.remove(); cards.showResult("⏹ AI 작업 멈춤", text, tid) }
+            "done" -> { overlay.remove(); cards.showResult(tr("✅ AI 작업 완료", "✅ AI task done"), text, tid) }
+            "error" -> { overlay.remove(); cards.showResult(tr("⚠️ AI 작업 실패", "⚠️ AI task failed"), text, tid) }
+            "cancelled" -> { overlay.remove(); cards.showResult(tr("⏹ AI 작업 멈춤", "⏹ AI task stopped"), text, tid) }
         }
-        if (state != "running") ActionLog.add(this, "작업 $tid $state")   // 결과 원문은 기록에 남기지 않음
+        if (state != "running") ActionLog.add(this, tr("작업", "Task") + " $tid $state")   // 결과 원문은 기록에 남기지 않음
     }
 
     /** 앱 화면에서 '시키기' */

@@ -28,8 +28,8 @@ object ResultNotify {
 
     private fun ensureChannel(nm: NotificationManager) {
         if (nm.getNotificationChannel(CHANNEL) != null) return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "AI 작업 결과", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "AI 에게 시킨 일이 끝나면 결과를 알려 줘요" })
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("AI 작업 결과", "AI task results"), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = tr("AI 에게 시킨 일이 끝나면 결과를 알려 줘요", "Tells you the result when an AI task finishes") })
     }
 
     /** 성공하면 true. key 가 같으면 같은 알림을 바꿔 쓴다(작업마다 하나). */

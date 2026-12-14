@@ -24,7 +24,8 @@ class Link(
     private val onCommand: (Int, JSONObject) -> Unit,
     private val hello: () -> JSONObject,
 ) {
-    @Volatile var status: String = "꺼짐"; private set
+    @Volatile var status: String = tr("꺼짐", "off"); private set
+    private val connecting = tr("연결 중…", "Connecting…")
     @Volatile private var generation = 0
     private val main = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
@@ -70,7 +71,7 @@ class Link(
                 if (cellNet == network) return@post
                 cellNet = network
                 // 기본 망으로 붙으려다 매달린 시도가 있고, 기본 망이 여전히 인터넷 없음 → 끊고 LTE 로 바로 다시
-                if (ws != null && boundNet == null && status == "연결 중…" && !defaultValidated()) ws?.cancel()
+                if (ws != null && boundNet == null && status == connecting && !defaultValidated()) ws?.cancel()
                 else if (ws == null) { main.removeCallbacks(retry); connect() }
             }
         }
@@ -129,7 +130,7 @@ class Link(
             releaseCell(); boundNet = null
             ws?.close(1000, "stop"); ws = null
             generation++
-            status = "꺼짐"
+            status = tr("꺼짐", "off")
         }
     }
 
@@ -147,27 +148,27 @@ class Link(
     private fun connect() {
         if (stopped || ws != null) return
         val cfg = Prefs.load(ctx)
-        if (cfg == null) { status = "설정 없음(서버 주소·토큰)"; return }
-        status = "연결 중…"
+        if (cfg == null) { status = tr("설정 없음(서버 주소·토큰)", "not set (server URL & token)"); return }
+        status = connecting
         val gen = ++generation
         val req = try {
             Request.Builder().url(cfg.url).header("Authorization", "Bearer ${cfg.token}").build()
-        } catch (e: Exception) { status = "서버 주소 오류: ${e.message}"; return }
+        } catch (e: Exception) { status = tr("서버 주소 오류: ", "Bad server URL: ") + e.message; return }
         // 연결 시도가 30초 넘게 매달리면(DNS·약한 와이파이) 끊고 다시 — 12/5 '연결 중'에서 멈춘 채 2분 넘게 있었음
         main.postDelayed({
-            if (gen == generation && status.startsWith("연결 중")) ws?.cancel()
+            if (gen == generation && status.startsWith(connecting)) ws?.cancel()
         }, 30_000)
         val via = pickNetwork()
         boundNet = via
-        if (via != null) status = "연결 중…(와이파이에 인터넷 없음 → LTE 로)"
+        if (via != null) status = connecting + tr("(와이파이에 인터넷 없음 → LTE 로)", " (Wi-Fi has no internet → mobile data)")
         ws = clientFor(via).newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 main.post {
                     if (gen != generation) { webSocket.close(1000, "old"); return@post }
                     backoffMs = 1000L
-                    status = "연결됨"
+                    status = tr("연결됨", "connected")
                     webSocket.send(hello().put("type", "hello").toString())
-                    ActionLog.add(ctx, "연결됨")
+                    ActionLog.add(ctx, tr("연결됨", "Connected"))
                 }
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -189,8 +190,8 @@ class Link(
             ws = null
             generation++   // 끊긴 연결로 받은 명령은 더 실행·답하지 않는다
             if (stopped) return@post
-            status = "끊김: $why — ${backoffMs / 1000}초 뒤 재시도"
-            ActionLog.add(ctx, "끊김: $why")
+            status = tr("끊김: $why — ${backoffMs / 1000}초 뒤 재시도", "Disconnected: $why — retry in ${backoffMs / 1000}s")
+            ActionLog.add(ctx, tr("끊김: ", "Disconnected: ") + why)
             main.removeCallbacks(retry)
             main.postDelayed(retry, backoffMs)
             backoffMs = (backoffMs * 2).coerceAtMost(60_000L)

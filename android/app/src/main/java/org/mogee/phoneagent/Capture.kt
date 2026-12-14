@@ -152,8 +152,8 @@ class CaptureActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         Capture.activityWaiting = false
         if (requestCode == 1 && resultCode == RESULT_OK && data != null) {
-            try { Capture.granted(this, resultCode, data); ActionLog.add(this, "화면 캡처 권한 받음") }
-            catch (e: Exception) { ActionLog.add(this, "화면 캡처 권한 처리 실패: ${e.message}") }
+            try { Capture.granted(this, resultCode, data); ActionLog.add(this, tr("화면 캡처 권한 받음", "Screen capture allowed")) }
+            catch (e: Exception) { ActionLog.add(this, tr("화면 캡처 권한 처리 실패: ", "Screen capture permission failed: ") + e.message) }
         }
         finish()
         overridePendingTransition(0, 0)

@@ -45,7 +45,7 @@ object Wake {
         i = 0
         while (WakeActivity.showing && i++ < 30) Thread.sleep(100)
         Thread.sleep(300)
-        if (!km.isKeyguardLocked) ActionLog.add(ctx, "밀기 잠금 풂")
+        if (!km.isKeyguardLocked) ActionLog.add(ctx, tr("밀기 잠금 풂", "Swipe lock dismissed"))
     }
 
     private fun swipeUp(svc: android.accessibilityservice.AccessibilityService) {
@@ -85,7 +85,7 @@ object Wake {
                 if (pm.isInteractive && WakeActivity.showing) throw IllegalStateException("화면을 켜는 중 — 잠시 뒤 다시 보낼 것")
             }
             if (!pm.isInteractive) throw IllegalStateException("화면을 켜지 못함")
-            ActionLog.add(ctx, "화면 켬")
+            ActionLog.add(ctx, tr("화면 켬", "Screen on"))
         }
     }
 }
