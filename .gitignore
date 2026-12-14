@@ -1,0 +1,19 @@
+*.apk
+*.keystore
+.DS_Store
+.env
+.gradle/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+build/
+firebase-debug.log
+local.properties
+node_modules/
+secrets/
+server/node_modules/
+
+
+# 경쟁 앱 분석 자료(APK 등, 남의 저작물이라 git 제외)
+research/

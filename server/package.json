@@ -1,0 +1,25 @@
+{
+  "name": "phone-agent-server",
+  "version": "1.0.0",
+  "description": "폰 조작 AI 중계 서버 + MCP",
+  "scripts": {
+    "relay": "node src/relay.ts",
+    "mcp": "node src/mcp.ts",
+    "check": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

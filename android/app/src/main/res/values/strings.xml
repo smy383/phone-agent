@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">폰 조작 AI</string>
+    <string name="service_label">폰 조작 AI</string>
+    <string name="service_desc">내 AI(클로드 등)가 인터넷으로 이 폰 화면을 읽고 눌러 줍니다. 작업 중엔 화면 맨 위 띠의 멈춤 버튼으로 즉시 멈출 수 있고, 결제·송금·발송 전에는 승인을 받습니다.</string>
+</resources>
