@@ -6,8 +6,8 @@ your computer and signs it with **your own key**.
 
 ![demo: Claude Code turns on dark mode on a real phone](docs/demo.gif)
 
-<sub>Real run, sped up 1.4×: one sentence → Claude Code drove a Galaxy Z Flip3 through the phone-agent MCP tools in 21 s.
-The phone was not connected to the computer.</sub>
+<sub>Real run: one sentence → Claude Code drove a Galaxy Z Flip3 through the phone-agent MCP tools in 21 s.
+The pauses while the AI reads the screen are shortened in this clip. The phone was not connected to the computer.</sub>
 
 ## Install (one sentence)
 
