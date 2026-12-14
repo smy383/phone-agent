@@ -14,7 +14,7 @@ The pauses while the AI reads the screen are shortened in this clip. The phone w
 Paste this into Claude Code or Codex on a Mac or Linux PC (Windows: WSL2):
 
 ```text
-Clone https://github.com/smy383/phone-agent-oss and set it up for me by following its AGENTS.md. Ask me before installing anything, and tell me when I need to do something on my phone.
+Clone https://github.com/smy383/phone-agent and set it up for me by following its AGENTS.md. Ask me before installing anything, and tell me when I need to do something on my phone.
 ```
 
 Your agent installs what is missing (Node, JDK, Android SDK), builds and signs the app, opens a tunnel, starts the
@@ -25,7 +25,7 @@ the phone (USB debugging, "Allow"). Tested end-to-end on a fresh Debian 13 machi
 <summary>한국어 설치 문장</summary>
 
 ```text
-https://github.com/smy383/phone-agent-oss 를 받아서 AGENTS.md 대로 설치해줘. 뭔가 설치하기 전엔 먼저 물어보고, 폰에서 내가 해야 할 일이 있으면 알려줘.
+https://github.com/smy383/phone-agent 를 받아서 AGENTS.md 대로 설치해줘. 뭔가 설치하기 전엔 먼저 물어보고, 폰에서 내가 해야 할 일이 있으면 알려줘.
 ```
 </details>
 
