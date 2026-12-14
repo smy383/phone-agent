@@ -10,7 +10,6 @@ import * as tasks from "./tasks.ts";
 import * as routines from "./routines.ts";
 import * as schedules from "./schedules.ts";
 import * as enroll from "./enroll.ts";
-import * as guest from "./guest.ts";
 import { watch, type Policy } from "./notify.ts";
 import { tapTarget, note } from "./actions.ts";
 import { targetFor, type Target } from "./find.ts";
@@ -23,43 +22,29 @@ const policy = (v: unknown): Policy => (v === true || v === "always" ? "always" 
 const MAX_TIMEOUT = 200_000;   // 사람 승인(mobile_ask_user) 최대 3분 + 여유
 
 // ── 폰 쪽: wss://<publicUrl>/ws ──────────────────────────
-const failures = new Map<string, { n: number; until: number; first: number }>();
-function clientIp(req: IncomingMessage): string {
-  return String(req.headers["cf-connecting-ip"] ?? req.socket.remoteAddress ?? "?");
+// 접속 실패로 IP 를 잠그지 않는다: 토큰이 256비트라 대입 공격은 불가능하고, 터널 뒤에선 모든 요청이 같은 주소(또는 조작 가능한 헤더)라
+// 잠금이 오히려 정상 폰을 막는 공격 수단이 된다. 실패 기록만 10초에 한 줄로 묶어 남긴다(기록 폭주 방지).
+let failCount = 0, failLogged = 0;
+function fail(where: string): void {
+  failCount++;
+  if (Date.now() - failLogged > 10_000) { hub.log({ ev: "auth_fail", where, count: failCount }); failCount = 0; failLogged = Date.now(); }
 }
-function blocked(ip: string): boolean {
-  const f = failures.get(ip);
-  return !!f && f.until > Date.now();
+/** 토큰 → 폰 이름. 설정 파일이 바뀌었으면 먼저 다시 읽고, 지워지거나 바뀐 토큰의 연결은 끊는다 */
+function authDevice(tok: string | null): string | null {
+  if (reloadDevices(cfg)) hub.revokeStale(cfg.devices);
+  return tok ? deviceForToken(cfg.devices, tok) : null;
 }
-function fail(ip: string): void {
-  if (blocked(ip)) return; // 차단 중 요청은 기한을 늘리지 않는다
-  const f = failures.get(ip) ?? { n: 0, until: 0, first: Date.now() };
-  f.n += 1;
-  if (f.n >= 5) { f.until = Date.now() + 15 * 60_000; f.n = 0; }
-  failures.set(ip, f);
-}
+setInterval(() => { if (reloadDevices(cfg)) hub.revokeStale(cfg.devices); }, 30_000).unref();
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
 // 앱 자체 업데이트 파일 — 등록된 폰 토큰이 있어야 받는다. 이름은 내용 해시(sha256)라 바꿔치기 불가(폰도 받은 뒤 해시·서명 확인)
 const APK_DIR = `${homedir()}/.phone-agent/apk`;
 const phoneHttp = createServer((req, res) => {
   if (req.url === "/healthz") { res.end("ok"); return; }
-  // 손님(외부 AI) 통로: /api/... (guest.ts)
-  let gp = "";
-  try { gp = new URL(req.url ?? "/", "http://x").pathname; } catch { /* 아래 404 */ }
-  if (gp === "/api" || gp.startsWith("/api/")) {
-    const ip = clientIp(req);
-    if (blocked(ip)) { res.statusCode = 429; res.end(); return; }
-    guest.handle(cfg, req, res, gp).then((ok) => { if (!ok) { fail(ip); hub.log({ ev: "guest_auth_fail", ip }); } })
-      .catch(() => { if (!res.headersSent) { res.statusCode = 500; res.end(); } });
-    return;
-  }
   const m = /^\/apk\/([0-9a-f]{64})\.apk$/.exec(req.url ?? "");
   if (m && req.method === "GET") {
-    const ip = clientIp(req);
-    const tok = bearer(req.headers.authorization);
-    const name = tok && !blocked(ip) ? deviceForToken(cfg.devices, tok) : null;
-    if (!name) { fail(ip); hub.log({ ev: "apk_auth_fail", ip }); res.statusCode = 401; res.end(); return; }
+    const name = authDevice(bearer(req.headers.authorization));
+    if (!name) { fail("apk"); res.statusCode = 401; res.end(); return; }
     const file = `${APK_DIR}/${m[1]}.apk`;
     let size = 0;
     try { size = statSync(file).size; } catch { res.statusCode = 404; res.end(); return; }
@@ -74,20 +59,17 @@ const phoneHttp = createServer((req, res) => {
   res.statusCode = 404; res.end();
 });
 phoneHttp.on("upgrade", (req, socket, head) => {
-  const ip = clientIp(req);
   let path = "";
   try { path = new URL(req.url ?? "/", "http://x").pathname; } catch { /* 잘못된 주소 → 거부 */ }
   const tok = bearer(req.headers.authorization);
-  const name = path === "/ws" && tok && !blocked(ip) ? (deviceForToken(cfg.devices, tok) ?? (reloadDevices(cfg) ? deviceForToken(cfg.devices, tok) : null)) : null;
+  const name = path === "/ws" ? authDevice(tok) : null;
   if (!name) {
-    fail(ip);
-    hub.log({ ev: "auth_fail", ip });
+    fail("ws");
     socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;
   }
-  failures.delete(ip);
-  wss.handleUpgrade(req, socket, head, (ws) => hub.attach(name, ws));
+  wss.handleUpgrade(req, socket, head, (ws) => hub.attach(name, ws, tok!));
 });
 phoneHttp.listen(cfg.wsPort, "127.0.0.1", () => console.log(`폰 웹소켓 127.0.0.1:${cfg.wsPort}/ws`));
 
@@ -231,7 +213,3 @@ hub.onPhoneMessage((device, msg) => {
 });
 
 hub.startHeartbeat();
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, f] of failures) if (f.until < now && now - f.first > 15 * 60_000) failures.delete(ip);
-}, 60_000).unref();

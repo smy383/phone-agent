@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 첫 설정 — ~/.phone-agent/config.json(관리자 토큰·공개 주소·알림)과 앱 서명 키를 만든다. 여러 번 돌려도 안전(있는 건 그대로).
-//   node tools/setup.mjs --public-url https://phone.example.com [--notify-url https://... [--notify-token T]] [--no-key]
+//   node tools/setup.mjs --public-url https://phone.example.com [--notify-url https://...] [--no-key]
+//   알림 웹훅 토큰이 필요하면 명령줄(ps 에 보임) 대신 환경변수로: PHONE_AGENT_NOTIFY_TOKEN=... node tools/setup.mjs --notify-url ...
 // 토큰·비밀번호는 화면에 찍지 않는다(파일 권한 600).
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, rmSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -29,7 +30,8 @@ if (pub !== undefined) {
 const nurl = arg("--notify-url");
 if (nurl !== undefined) {
   if (!/^https:\/\//.test(nurl)) { console.error("--notify-url 은 https:// 로 시작해야 해요"); process.exit(2); }
-  cfg.notify = { url: nurl, ...(arg("--notify-token") ? { token: arg("--notify-token") } : {}) };
+  const ntok = process.env.PHONE_AGENT_NOTIFY_TOKEN;
+  cfg.notify = { url: nurl, ...(ntok ? { token: ntok } : {}) };
 }
 writeFileSync(CONFIG, JSON.stringify(cfg, null, 1), { mode: 0o600 });
 chmodSync(CONFIG, 0o600);
@@ -50,8 +52,13 @@ if (!process.argv.includes("--no-key")) {
     mkdirSync(KEYS, { recursive: true, mode: 0o700 });
     const store = join(KEYS, "release.jks");
     const pw = rnd(24);
-    execFileSync(keytool, ["-genkeypair", "-keystore", store, "-storetype", "PKCS12", "-alias", "phoneagent", "-keyalg", "RSA", "-keysize", "3072",
-      "-validity", "10000", "-storepass", pw, "-keypass", pw, "-dname", "CN=phone-agent"], { stdio: "ignore" });
+    // 비밀번호는 명령줄(ps 에 보임) 대신 600 임시 파일로 넘긴다
+    const pwFile = join(KEYS, `.pw.${process.pid}`);
+    writeFileSync(pwFile, pw, { mode: 0o600 });
+    try {
+      execFileSync(keytool, ["-genkeypair", "-keystore", store, "-storetype", "PKCS12", "-alias", "phoneagent", "-keyalg", "RSA", "-keysize", "3072",
+        "-validity", "10000", "-storepass:file", pwFile, "-keypass:file", pwFile, "-dname", "CN=phone-agent"], { stdio: "ignore" });
+    } finally { rmSync(pwFile, { force: true }); }
     chmodSync(store, 0o600);
     writeFileSync(props, `storeFile=${store}\nstorePassword=${pw}\nkeyAlias=phoneagent\nkeyPassword=${pw}\n`, { mode: 0o600 });
     console.log(`✅ 서명 키 만듦: ${store}`);

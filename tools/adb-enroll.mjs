@@ -56,7 +56,9 @@ if (!serial) {
 } else if (!listed.some((p) => p[0] === serial && p[1] === "device")) die(`'${serial}' 폰이 연결돼 있지 않아요(adb devices 로 확인)`);
 const adb = (args, ms = 60_000) => execFileSync(ADB, ["-s", serial, ...args], { encoding: "utf8", timeout: ms }).trim();
 const sh = (cmd, ms) => adb(["shell", cmd], ms);
-process.on("uncaughtException", (e) => die(String(e.stderr || e.message).split("\n")[0]));
+/** 비밀(토큰)이 든 명령 — 명령줄(ps 에 보임) 대신 adb shell 의 표준 입력으로 보낸다 */
+const shSecret = (cmd, ms = 60_000) => execFileSync(ADB, ["-s", serial, "shell"], { input: `${cmd}\nexit\n`, encoding: "utf8", timeout: ms }).trim();
+process.on("uncaughtException", (e) => die(String(e.stderr || e.message).split("\n")[0].replace(/SLMP_[A-Za-z0-9_-]+/g, "***")));
 
 // ── 폰 정보 ──
 const [maker, model, release, sdkS] = sh('echo "$(getprop ro.product.manufacturer)|$(getprop ro.product.model)|$(getprop ro.build.version.release)|$(getprop ro.build.version.sdk)"').split("|");
@@ -80,20 +82,33 @@ if (!/Success/.test(inst)) die(`설치 실패: ${inst.slice(0, 300)}`);
 // ── 토큰 만들기 → 설정 저장 → 폰에 넣기 ──
 step("서버 주소·토큰 넣기");
 const token = repair ? cfg.devices[name] : `SLMP_${randomBytes(32).toString("base64url")}`;
-const save = (c) => { const tmp = `${CONFIG}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(c, null, 1), { mode: 0o600 }); renameSync(tmp, CONFIG); };
-const before = JSON.parse(JSON.stringify(cfg));
-cfg.devices = { ...(cfg.devices ?? {}), [name]: token };
-if (alias) cfg.aliases = { ...(cfg.aliases ?? {}), [alias]: name };
-save(cfg);
+/** 설정 고치기 — 저장 직전에 파일을 다시 읽어(설치하는 동안 바뀌었을 수 있음) 이 폰 항목만 바꾼다 */
+const update = (change) => {
+  const cur = JSON.parse(readFileSync(CONFIG, "utf8"));
+  change(cur);
+  const tmp = `${CONFIG}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cur, null, 1), { mode: 0o600 });
+  renameSync(tmp, CONFIG);
+};
+update((c) => {
+  if (!repair && Object.hasOwn(c.devices ?? {}, name)) die(`'${name}' 이 그사이 다른 등록으로 생겼어요`);
+  if (repair && c.devices?.[name] !== token) die(`'${name}' 토큰이 그사이 바뀌었어요 — 다시 실행하세요`);
+  c.devices = { ...(c.devices ?? {}), [name]: token };
+  if (alias) c.aliases = { ...(c.aliases ?? {}), [alias]: name };
+});
 let br = "";
 try {
   if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) throw new Error("토큰 형식 오류");
-  br = sh(`am broadcast -n ${PKG}/.EnrollReceiver -f 32 --es url ${wsUrl} --es token ${token}${repair ? " --ez replace true" : ""}`);
+  br = shSecret(`am broadcast -n ${PKG}/.EnrollReceiver -f 32 --es url ${wsUrl} --es token ${token}${repair ? " --ez replace true" : ""}`);
   if (/result=4\b/.test(br)) throw new Error("이 폰엔 이미 서버 설정이 있어요(--repair 또는 앱 데이터 지우기)");
   if (!/result=1\b/.test(br)) throw new Error(`토큰 넣기 실패: ${br.split(token).join("***").slice(0, 200)}`);
 } catch (e) {
-  if (!repair) save(before);   // 폰에 못 넣었으면 설정도 되돌린다
-  die(e.message);
+  // 폰에 못 넣었으면 이 등록이 넣은 항목만 되돌린다(그사이 다른 변경은 그대로)
+  if (!repair) update((c) => {
+    if (c.devices?.[name] === token) delete c.devices[name];
+    if (alias && c.aliases?.[alias] === name) delete c.aliases[alias];
+  });
+  die(String(e.message).split(token).join("***"));
 }
 
 // ── 권한 ──

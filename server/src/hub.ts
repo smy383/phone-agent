@@ -1,6 +1,6 @@
 // 붙어 있는 폰 목록 + 명령 보내고 답 기다리기
 import type { WebSocket } from "ws";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { LOG_DIR, canonicalDevice, type Config } from "./config.ts";
@@ -23,6 +23,8 @@ interface Conn {
   info: DeviceInfo;
   since: number;
   lastSeen: number;
+  /** 접속에 쓴 토큰의 sha256 — 설정에서 토큰이 바뀌거나 지워지면 이 연결을 끊는다 */
+  tokHash: string;
 }
 
 interface Pending {
@@ -68,7 +70,18 @@ function summarize(cmd: string, args: Record<string, unknown>): Record<string, u
   return args;
 }
 
-export function attach(name: string, ws: WebSocket): void {
+/** 설정에서 지워졌거나 토큰이 바뀐 폰의 연결을 끊는다(토큰 회수가 바로 효력을 갖게) */
+export function revokeStale(devices: Record<string, string>): void {
+  for (const [name, c] of conns) {
+    const tok = devices[name];
+    if (tok !== undefined && createHash("sha256").update(tok).digest("hex") === c.tokHash) continue;
+    log({ ev: "revoked", device: name });
+    try { c.ws.close(4001, "revoked"); } catch { /* 무시 */ }
+    c.ws.terminate();
+  }
+}
+
+export function attach(name: string, ws: WebSocket, token: string): void {
   const old = conns.get(name);
   if (old && old.ws !== ws) {
     // 옛 연결로 보낸 명령은 지금 바로 실패 — 닫히기 전 도착한 옛 답이 성공으로 잡히지 않게
@@ -80,7 +93,7 @@ export function attach(name: string, ws: WebSocket): void {
     }
     try { old.ws.close(4000, "replaced"); } catch { /* 무시 */ }
   }
-  const c: Conn = { name, ws, info: {}, since: Date.now(), lastSeen: Date.now() };
+  const c: Conn = { name, ws, info: {}, since: Date.now(), lastSeen: Date.now(), tokHash: createHash("sha256").update(token).digest("hex") };
   conns.set(name, c);
   log({ ev: "connect", device: name });
   // 오류 리스너가 없으면 소켓 하나의 수신 오류가 프로세스 전체를 죽인다

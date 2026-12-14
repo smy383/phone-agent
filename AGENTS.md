@@ -9,6 +9,8 @@ own key. Follow the steps in order. Keep the user informed in short messages.
 
 ## Ground rules (read first)
 
+- Read [SECURITY.md](SECURITY.md) and tell the user the known limitations in 2–3 lines before enrolling a phone.
+
 - **Ask before** installing system packages (JDK, Android SDK, Node, cloudflared, tailscale) or
   changing system settings. Explain what and why in one line.
 - **Never print or paste secrets**: `~/.phone-agent/config.json` (tokens), `~/.phone-agent/keys/`
@@ -75,7 +77,7 @@ Creates `~/.phone-agent/config.json` (admin token, public URL) and `~/.phone-age
 `~/.phone-agent/keys/`** — losing it means uninstalling the app to update it.
 
 Optional result notifications (any HTTPS webhook that accepts JSON `{title, body}`):
-`node tools/setup.mjs --notify-url https://... [--notify-token TOKEN]`
+`[PHONE_AGENT_NOTIFY_TOKEN=...] node tools/setup.mjs --notify-url https://...` (token via env var, never on the command line)
 
 ## 4. Build the app
 

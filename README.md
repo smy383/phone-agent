@@ -24,6 +24,10 @@ over USB once, starts the relay server, and connects itself through MCP. See [AG
 https://github.com/smy383/phone-agent-oss 를 받아서 AGENTS.md 대로 설치해줘. 뭔가 설치하기 전엔 먼저 물어보고, 폰에서 내가 해야 할 일이 있으면 알려줘.
 ```
 
+## Security
+
+Read [SECURITY.md](SECURITY.md) — especially the part about prompt injection from the screen.
+
 ## License
 
 MIT

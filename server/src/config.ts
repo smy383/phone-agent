@@ -18,8 +18,6 @@ export interface Config {
   apiPort: number;
   /** 부르는 이름 → 폰 이름 (예: "거실 태블릿" → "tab"). 한글 별명으로 부를 때 */
   aliases: Record<string, string>;
-  /** 손님(외부 AI) 이름 → 손님 토큰. <publicUrl>/api 로 명령 API 일부를 쓸 수 있다(guest.ts) */
-  guests: Record<string, string>;
   /** 폰이 인터넷에서 붙는 공개 주소(터널 주소, 예: "https://phone.example.com") — 새 폰 등록·무선 업데이트에 씀 */
   publicUrl?: string;
   /** 작업 결과 알림 웹훅(선택). POST {title, body} — token 이 있으면 Authorization: Bearer */
@@ -51,12 +49,7 @@ function validate(c: Partial<Config>): Config {
   for (const [name, tok] of Object.entries(c.devices)) {
     if (typeof tok !== "string" || tok.length < 32) throw new Error(`기기 ${name} 토큰이 짧다`);
   }
-  const guests: Record<string, string> = {};
-  for (const [g, tok] of Object.entries((c as { guests?: unknown }).guests ?? {})) {
-    if (typeof tok !== "string" || tok.length < 32) throw new Error(`손님 ${g} 토큰이 짧다`);
-    guests[g] = tok;
-  }
-  const all = [c.adminToken, ...Object.values(c.devices), ...Object.values(guests)];
+  const all = [c.adminToken, ...Object.values(c.devices)];
   if (new Set(all).size !== all.length) throw new Error("토큰이 겹친다 — 폰마다·관리자 토큰을 모두 다르게");
   const aliases: Record<string, string> = {};
   for (const [a, d] of Object.entries((c as { aliases?: unknown }).aliases ?? {})) {
@@ -73,7 +66,7 @@ function validate(c: Partial<Config>): Config {
   }
   if (c.publicUrl !== undefined && !/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?\/?$/.test(c.publicUrl)) throw new Error("config.publicUrl 형식(https://호스트)");
   if (c.notify !== undefined && (typeof c.notify?.url !== "string" || !/^https:\/\//.test(c.notify.url))) throw new Error("config.notify.url 형식(https://...)");
-  return { devices: c.devices, adminToken: c.adminToken, wsPort: c.wsPort ?? 8798, apiPort: c.apiPort ?? 8799, aliases, guests,
+  return { devices: c.devices, adminToken: c.adminToken, wsPort: c.wsPort ?? 8798, apiPort: c.apiPort ?? 8799, aliases,
     publicUrl: c.publicUrl, notify: c.notify };
 }
 
